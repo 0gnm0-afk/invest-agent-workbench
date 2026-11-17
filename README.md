@@ -6,6 +6,7 @@
 - **제가 정한 것:** 무엇을 저장하고 누가 쓴 기록으로 남길지, AI와 사람의 권한 경계(조회 전용, 매매 판단은 사람), 모듈 경계와 계약, 각 단계의 승인과 검수입니다.
 - **만든 방식:** Claude Code가 설계·작업 지시·검수·통합을, Codex가 승인된 모듈 구현을 맡았습니다. 커밋 이력에서 구현 커밋과 병합·통합 커밋이 나뉘어 있습니다.
 - **지금 상태:** 2026-11-21 실제 종목 하나로 전체 흐름을 검수했고, 발견 13건의 원인이 대부분 DB 구조에 있어 **데이터 모델부터 다시 설계하기로** 했습니다. 이 공개본은 그 직전(11-18) 스냅숏입니다.
+- **12월 추가:** 개편의 첫 모듈로 텔레그램 채널 수집기와 LLM 사서를 워크벤치 밖에서 먼저 만들었습니다([`telegram/`](telegram/)). 구독 채널 글을 원본 그대로 모으고, Haiku가 하루 3번 받아 볼 글만 골라 원문을 비공개 채널로 전달하며, 제가 남긴 반응이 다음 판단의 예시가 됩니다.
 - **근거:** [설계와 계약](docs/design/) · [격리 시험 실행기](tests/run_isolated.py) · [모듈별 시험 목록](tests/suites/) · [개편 기록(노션)](https://jelly-snapper-928.notion.site/42050951fc8481b7a29aeb0fb03908b3) · [개발 방식 학습 기록(노션)](https://jelly-snapper-928.notion.site/41b50951fc8481d684d0e623c67941d5)
 
 ## 지금 작동하는 것과 계획
@@ -17,6 +18,7 @@
 | 분석·논의·계획 기록 | 논의와 계획 초안을 버전으로 남김. 가설 검증일·반증 조건·검증 전 비중 칸 | 구현. 11-21 검수에서 시험 기록이 실제 기록과 섞이는 문제 발견 |
 | 재무 | SEC/DART 공식 자료를 교체 가능한 출처 어댑터로 읽음 | 구현 |
 | 계좌 관측 | 저장된 조회 결과만 읽음. 앱의 자동 계좌 조회는 없앰 | 구현 |
+| 텔레그램 수집·사서 (`telegram/`) | 구독 채널 약 80개의 글·사진을 원본 그대로 모으고(LLM 없음), 코드가 중복·빈 글만 거른 뒤 Haiku가 받아 볼 글을 골라 같은 소식을 묶고 원문을 비공개 채널로 전달. 제가 ❤를 누르면 다음 회차의 판단 예시가 됨 | 12-13 실제 회차로 발송·반응 읽기 확인, 하루 3번 예약 운영 시작. 구독 요금제 한도 때문에 지금은 회차 직전 1시간 글만 읽음 |
 
 | 계획 | 내용 |
 |---|---|
@@ -36,6 +38,7 @@
 | 11-16 ~ 11-17 | 요구사항 재정리 → 기능 선별 → 설계(모듈 M00~M13, 계약 C1~C9) | 모듈 설명서는 11-17 오후에 쓰고 사용자 승인 뒤 구현 |
 | 11-17 저녁 | M00~M12 구현·병합 | 18:26 `ea1db2f`(M00)부터 22:51 `77d9a63`까지. M01에서 종료한 스크리닝·사이클 코드 약 1.4만 줄 삭제 |
 | 11-21 | 실제 종목으로 전체 흐름 검수 | 발견 13건(차단 1·주요 8·경미 4). 원인 대부분이 데이터 저장 구조 |
+| 12-02 ~ 12-13 | 텔레그램 수집기·사서를 스펙 주도(SDD)로 구현: 스펙 → 작업 지시서 → Codex 구현 → Claude 검토·수정 → 실제 실행 → 스펙 개정 | 사서 선별 평가: 규칙 목록 방식은 첫 표본에 맞춘 뒤 새 표본에서 고른 7건 중 1건만 맞힘 → 제 O·X 예시로 판단하고 받아 보며 반응으로 고치는 방식으로 전환(스펙 v0.4) |
 
 모듈마다 **설명서 → 작업 지시서 → 구현 → 검수** 순서로 진행했습니다. 작업 지시서에는 수정 범위·금지 대상·입출력 계약·완료 기준을 적고, 서로 다른 파일을 맡는 모듈은 별도 브랜치에서 병렬로 구현한 뒤 통합했습니다. 이번 개편에서 배운 것은 격리 시험이 모두 통과해도, 깨끗한 합성 자료로 만든 시험은 몇 달 쌓인 실제 자료의 중복과 예외를 잡지 못한다는 점입니다.
 
@@ -51,6 +54,7 @@
 | `dashboard/` | 차트·작도·재무·분석 화면 코드 |
 | `tests/` | 합성 fixture, 모듈별 시험 목록, 격리 실행기·가드 |
 | `docs/design/` | 전체 설계와 M00~M13 설명서 |
+| `telegram/` | 텔레그램 원본 수집기(`02.telegram-raw`)·사서(`03.telegram-librarian`)와 스펙·작업 지시서(`01.스펙`). 개인 작업공간의 폴더 이름 그대로이며 수집 자료는 넣지 않음 |
 
 세션 MCP와 대시보드는 같은 서비스 함수를 거쳐 같은 DB를 읽고 씁니다. 이 공개본은 개인 작업공간에서 허용 목록으로 추린 스냅숏이며 개인 DB·인증 정보·운영 설정·매매 기록은 넣지 않았습니다.
 
@@ -61,6 +65,7 @@
 | 에이전트가 주문·환전을 실행 | 앱에 주문 기능이 없음. 계좌 코드는 저장된 조회 결과만 읽고 `read_only_no_orders`로 표시. 증권사 공식 MCP는 조회 전용 설정(`MERITZ_READ_ONLY=1`, `NHPLUG_ENABLE_TRADING=false`)으로 사용하며 그 설정은 이 공개본에 없음 |
 | AI 정리가 내 판단처럼 저장됨 | 기록마다 작성자(사용자·자료·AI)와 종류(발언·가설·보류·결정)를 구분 |
 | 시험이 운영 자료나 외부망을 건드림 | 격리 실행기가 소스 복사본과 합성 설정·DB만 쓰고, 운영 자료·인증·외부 네트워크 접근을 막음. 차단·건너뜀·미실행을 통과로 세지 않음 |
+| 채널 글 속 문구가 LLM을 조종 | 사서의 Haiku 호출은 도구·MCP·프로젝트 설정을 모두 끈 빈 임시 폴더에서 실행하고, 글은 데이터로만 넘겨 정해진 JSON만 받음. 사서가 텔레그램에 쓰는 것은 비공개 채널로의 원문 전달과 이유 줄뿐(소스 검사 시험) |
 | 공개본에 개인정보가 섞임 | 허용 목록 추출, 실명·경로 치환, gitleaks·trufflehog 검사 |
 
 ## 시험 결과와 재현 한계
@@ -84,6 +89,6 @@ python -X utf8 -m unittest (Get-Content suites\M05.txt | Where-Object { $_ -and 
 
 A personal RAG (retrieval-augmented generation) system for my investment study, built step by step. Sources, my notes and hypotheses are stored in a local SQLite database, and a Claude Code session reads them back through a local MCP server so the discussion continues across sessions. I make all stock and trading decisions; the app has no order function and broker access is read-only.
 
-Retrieval today is keyword (`LIKE`) search plus stock/topic links; there is no vector search yet. Semantic retrieval is planned for the next rework, after a small pilot on 100 personal notes ([temporal-vault-rag](https://github.com/0gnm0-afk/temporal-vault-rag)).
+Retrieval today is keyword (`LIKE`) search plus stock/topic links; there is no vector search yet. In December, as the first module of the rework, I added a Telegram pipeline (`telegram/`): a read-only collector stores subscribed channel posts as raw data, and an LLM librarian (Haiku via the Claude Code CLI with all tools disabled) picks the posts worth reading three times a day, groups repeated stories and forwards the originals to a private channel; my reactions become the examples for the next run. Semantic retrieval is planned for the next rework, after a small pilot on 100 personal notes ([temporal-vault-rag](https://github.com/0gnm0-afk/temporal-vault-rag)).
 
 How it was built: Claude Code handled design, work orders, review and integration; Codex implemented approved modules (M00–M12 were implemented and merged on the evening of 2026-11-17 after module specs were approved that afternoon). On 2026-11-21 a full walk-through with one real stock found 13 issues, mostly rooted in how data was stored, so the next step is a data-model-first redesign. In my private workspace all 12 module suites passed in the isolated runner; in this public snapshot the runner stops on a redacted interpreter path, and running the same tests with plain `unittest` passes 452 tests in eight suites, with the remaining failures coming from runner-only tests and four M08 tests.

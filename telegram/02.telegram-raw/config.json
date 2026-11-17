@@ -1,0 +1,14 @@
+{
+  "data_root": "../data/telegram",
+  "workbench_root": "../../01.개발/invest-agent-workbench",
+  "telethon_path": "runtime/telegram-news-deps",
+  "api_secret": "secrets/telegram-news-api.dpapi.json",
+  "session_secret": "secrets/telegram-news-session.dpapi.json",
+  "backfill_days": 30,
+  "photo_max_bytes": 10485760,
+  "flood_wait_max_seconds": 60,
+  "pause_between_channels_seconds": 1.0,
+  "mcp_server_port": 8769,
+  "exclude_channel_ids": [1000000001],
+  "mark_read_enabled": false
+}

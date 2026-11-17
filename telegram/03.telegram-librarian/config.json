@@ -1,0 +1,46 @@
+{
+  "raw_root": "../data/telegram",
+  "data_root": "../data/librarian",
+  "collector_config": "../02.telegram-raw/config.json",
+  "guideline": "guideline.md",
+  "claude_path": "%USERPROFILE%/.local/bin/claude.exe",
+  "batch_size": 100,
+  "batch_chars": 120000,
+  "text_limit": 1200,
+  "photo_text_limit": 80,
+  "photo_limit": 30,
+  "importance_2_limit": 0,
+  "example_limit": 80,
+  "example_chars": 160,
+  "story_grouping": true,
+  "story_batch": 200,
+  "feedback_days": 14,
+  "window_minutes": 60,
+  "filters": {
+    "duplicate_hash": true,
+    "duplicate_forward": true,
+    "empty": true,
+    "url_only": true,
+    "disclaimers": {
+      "2595233360": [
+        "Disclaimer: 면책고지, 모든 메세지는 벡터 기반 분산 표상형으로 작성 등의 사유로 착오가 발생할 수 있음. 모든 투자 책임은 투자자 본인에게 일체 귀속됨. (증권사 채널 등 100개 추가하기)",
+        "Disclaimer: 면책고지, 모든 메세지는 벡터 기반 분산 표상형으로 작성 등의 사유로 착오가 발생할 수 있음. 모든 투자 책임은 투자자 본인에게 일체 귀속됨."
+      ]
+    },
+    "disclosure": {
+      "channel_id": 1066938528,
+      "min_cap_eok": 5000,
+      "reports": [
+        "잠정실적",
+        "단일판매공급계약",
+        "유상증자",
+        "전환사채",
+        "대량보유"
+      ],
+      "ownership_purpose": "경영권 영향"
+    }
+  },
+  "send_enabled": true,
+  "recipient_channel_id": 1000000001,
+  "bot_secret": "TELEGRAM_LIBRARIAN_BOT_TOKEN"
+}
