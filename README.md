@@ -6,7 +6,7 @@
 - **제가 정한 것:** 무엇을 저장하고 누가 쓴 기록으로 남길지, AI와 사람의 권한 경계(조회 전용, 매매 판단은 사람), 모듈 경계와 계약, 각 단계의 승인과 검수입니다.
 - **만든 방식:** Claude Code가 설계·작업 지시·검수·통합을, Codex가 승인된 모듈 구현을 맡았습니다. 커밋 이력에서 구현 커밋과 병합·통합 커밋이 나뉘어 있습니다.
 - **지금 상태:** 2026-11-21 실제 종목 하나로 전체 흐름을 검수했고, 발견 13건의 원인이 대부분 DB 구조에 있어 **데이터 모델부터 다시 설계하기로** 했습니다. 이 공개본은 그 직전(11-18) 스냅숏입니다.
-- **12월 추가 — 재귀적 하네스 개선(스스로 고치는 하네스):** 개편의 첫 모듈로 텔레그램 수집기와 LLM 사서를 만들었습니다([`telegram/`](telegram/)). 작은 모델(Haiku)이 하루 3번 글을 고르고, 제 반응(❤)이 보상 신호로 쌓이면, 큰 모델(Opus)이 매주 그 신호를 읽고 **작은 모델이 따르는 판단 기준(정책 프롬프트)을 다시 씁니다.** 사람이 규칙을 손으로 고치지 않아도 하네스가 피드백으로 스스로 개선되는 **재귀적 하네스 개선(recursive harness improvement)** 구조입니다. [아래 설명](#재귀적-하네스-개선스스로-고치는-하네스)
+- **12월 추가 — ACE(Agentic Context Engineering) 방식의 자기 개선 루프 (~~재귀적 하네스 개선~~):** 개편의 첫 모듈로 텔레그램 수집기와 LLM 사서를 만들었습니다([`telegram/`](telegram/)). 작은 모델(Haiku)이 하루 3번 글을 고르고, 제 반응(❤)이 보상 신호로 쌓이면, 큰 모델(Opus)이 매주 그 신호를 읽고 **작은 모델이 따르는 판단 기준(정책 프롬프트)을 다시 씁니다.** 사람이 규칙을 손으로 고치지 않아도 피드백으로 컨텍스트(판단 기준)가 스스로 개선되는 구조로, 처음엔 ~~재귀적 하네스 개선~~이라 불렀는데 2025년 발표된 **ACE**([Zhang et al., arXiv:2510.04618](https://arxiv.org/abs/2510.04618), ICLR 2026)와 같은 생각이라 그 이름을 씁니다. [아래 설명](#ace-방식의-자기-개선-루프-재귀적-하네스-개선)
 - **근거:** [설계와 계약](docs/design/) · [격리 시험 실행기](tests/run_isolated.py) · [모듈별 시험 목록](tests/suites/) · [개편 기록(노션)](https://jelly-snapper-928.notion.site/42050951fc8481b7a29aeb0fb03908b3) · [개발 방식 학습 기록(노션)](https://jelly-snapper-928.notion.site/41b50951fc8481d684d0e623c67941d5)
 
 ## 지금 작동하는 것과 계획
@@ -27,9 +27,11 @@
 | 의미 기반 검색 | 지금 검색은 SQLite 키워드(`LIKE`) 검색과 종목·주제 연결뿐이며 벡터 검색은 없음. 개인 기록 100개로 먼저 시험한 결과([temporal-vault-rag](https://github.com/0gnm0-afk/temporal-vault-rag))를 바탕으로 재설계 때 붙임 |
 | 운영 전환 | 아침 일봉 수집·기술 신호·Telegram 알림 예약. 코드는 있으나 멈춰 둔 상태 |
 
-## 재귀적 하네스 개선(스스로 고치는 하네스)
+## ACE 방식의 자기 개선 루프 (~~재귀적 하네스 개선~~)
 
 사서는 정해진 규칙으로 도는 프로그램이 아니라, 사람의 피드백으로 **자기 판단 기준을 계속 고쳐 쓰는 루프**입니다.
+
+ACE의 세 역할에 대응하면 생성(Generator)은 Haiku 사서, 반성·정리(Reflector·Curator)는 주간 Opus 리뷰, 진화하는 플레이북은 판단 기준 문서입니다. 다른 점도 있습니다. ACE는 플레이북을 항목 단위로 조금씩 덧붙여(delta update) 정보가 사라지는 "컨텍스트 붕괴"를 막는데, 지금 이 사서는 매주 문서를 통째로 다시 씁니다. 판마다 보관해 되돌릴 수는 있지만, 항목 단위 갱신으로 바꾸는 것이 다음 개선 후보입니다.
 
 ```
 수집기(LLM 없음) → Haiku 사서: 판단 기준 + 최근 O·X 예시로 글 고르기 (하루 3번)
@@ -112,6 +114,6 @@ python -X utf8 -m unittest (Get-Content suites\M05.txt | Where-Object { $_ -and 
 
 A personal RAG (retrieval-augmented generation) system for my investment study, built step by step. Sources, my notes and hypotheses are stored in a local SQLite database, and a Claude Code session reads them back through a local MCP server so the discussion continues across sessions. I make all stock and trading decisions; the app has no order function and broker access is read-only.
 
-Retrieval today is keyword (`LIKE`) search plus stock/topic links; there is no vector search yet. In December, as the first module of the rework, I added a Telegram pipeline (`telegram/`) built as a **recursive harness-improvement loop**: Haiku selects posts three times a day under a natural-language policy, my reactions are logged as reward signals, and once a week Opus reads that feedback and rewrites the policy Haiku follows (versioned, format-checked, rollback-able; about 30% of each digest is exploration outside the policy). In detail: a read-only collector stores subscribed channel posts as raw data, and an LLM librarian (Haiku via the Claude Code CLI with all tools disabled) picks the posts worth reading three times a day, groups repeated stories and forwards the originals to a private channel; my reactions become the examples for the next run. Semantic retrieval is planned for the next rework, after a small pilot on 100 personal notes ([temporal-vault-rag](https://github.com/0gnm0-afk/temporal-vault-rag)).
+Retrieval today is keyword (`LIKE`) search plus stock/topic links; there is no vector search yet. In December, as the first module of the rework, I added a Telegram pipeline (`telegram/`) built as an **ACE-style (Agentic Context Engineering, Zhang et al. 2025, arXiv:2510.04618) self-improving context loop** (~~recursive harness improvement~~, my earlier name for it): Haiku selects posts three times a day under a natural-language policy, my reactions are logged as reward signals, and once a week Opus reads that feedback and rewrites the policy Haiku follows (versioned, format-checked, rollback-able; about 30% of each digest is exploration outside the policy). In detail: a read-only collector stores subscribed channel posts as raw data, and an LLM librarian (Haiku via the Claude Code CLI with all tools disabled) picks the posts worth reading three times a day, groups repeated stories and forwards the originals to a private channel; my reactions become the examples for the next run. Semantic retrieval is planned for the next rework, after a small pilot on 100 personal notes ([temporal-vault-rag](https://github.com/0gnm0-afk/temporal-vault-rag)).
 
 How it was built: Claude Code handled design, work orders, review and integration; Codex implemented approved modules (M00–M12 were implemented and merged on the evening of 2026-11-17 after module specs were approved that afternoon). On 2026-11-21 a full walk-through with one real stock found 13 issues, mostly rooted in how data was stored, so the next step is a data-model-first redesign. In my private workspace all 12 module suites passed in the isolated runner; in this public snapshot the runner stops on a redacted interpreter path, and running the same tests with plain `unittest` passes 452 tests in eight suites, with the remaining failures coming from runner-only tests and four M08 tests.

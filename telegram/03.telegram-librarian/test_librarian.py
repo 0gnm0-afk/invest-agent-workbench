@@ -597,6 +597,21 @@ class Explore(unittest.TestCase):
         again = lib.make_digest(self.rows(), RUN, cfg)
         self.assertEqual([x['id'] for x in again['items']], [x['id'] for x in plan['items']])
 
+    def test_cap_keeps_top_priority(self):
+        rows = []
+        for i in range(1, 21):
+            r = row(i)
+            r.update(id=f'1:{i}', source=f'1/{RUN}.jsonl', line=i,
+                     result=dict(keep=True, importance=3 if i <= 12 else 2, priority=i if i <= 12 else 5,
+                                 category='종목', reason=f'이유 {i}', channels=[1]))
+            rows.append(r)
+        cfg = dict(lib.load_config(), importance_2_limit=0, explore_ratio=0.3, window_minutes=0, digest_limit=7)
+        plan = lib.make_digest(rows, RUN, cfg)
+        regular = [x['id'] for x in plan['items'] if not x.get('explore')]
+        self.assertEqual(regular, [f'1:{i}' for i in range(12, 5, -1)])  # 우선순위 12～6
+        self.assertEqual(plan['capped'], 5)
+        self.assertEqual(len(plan['items']), 10)
+
     def test_no_regular_no_explore(self):
         rows = [r for r in self.rows() if r['result']['importance'] == 2]
         cfg = dict(lib.load_config(), importance_2_limit=0, explore_ratio=0.3, window_minutes=0)

@@ -10,6 +10,8 @@
   "photo_text_limit": 80,
   "photo_limit": 30,
   "importance_2_limit": 0,
+  "digest_limit": 7,
+  "explore_ratio": 0.3,
   "example_limit": 80,
   "example_chars": 160,
   "story_grouping": true,
