@@ -90,7 +90,8 @@ class Tests(unittest.TestCase):
         self.out = self.root / 'librarian'
         self.cursor = self.out / '_state' / 'cursor.json'
         self.cfg = lib.load_config()
-        self.cfg.update(raw_root=self.raw, data_root=self.out, story_grouping=False, send_enabled=False)
+        self.cfg.update(raw_root=self.raw, data_root=self.out, story_grouping=False, send_enabled=False,
+                        staging_channel_id=None, explore_ratio=0)
         self.events = []
         self.client = FakeClient(self.events)
         self.scores = {}
@@ -408,6 +409,22 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.events[4][2].endswith('https://t.me/c/3/4'))
         self.assertNotIn('합성 본문', str(self.events))
 
+    def test_R08_staging_bot_forwards_so_digest_shows_unread(self):
+        # 12/16: 원문은 사용자 계정 → 중간 보관 채널, 봇이 보관 채널 → 다이제스트(안 읽음·알림).
+        self.cfg.update(send_enabled=True, staging_channel_id=777)
+        self.client.channels.append(SimpleNamespace(id=777, broadcast=True, noforwards=False, username=None))
+        calls = []
+        self.stub(lib, 'bot_forward', side_effect=lambda tok, s, d, ids: calls.append((s, d, list(ids))) or
+                  [i + 1000 for i in ids])
+        self.add(row(1, grouped_id=10), row(2, grouped_id=10))
+        self.assertEqual(self.execute()['delivery'], 'sent_and_marked')
+        originals = [e for e in self.events if e[0] == '원문']
+        self.assertEqual([e[1] for e in originals], [777])
+        self.assertEqual(calls, [(777, DEST, [1, 2])])
+        sent = [json.loads(x) for f in (self.out / 'digest').glob('*.sent.jsonl')
+                for x in f.read_text(encoding='utf-8').splitlines()]
+        self.assertEqual(sent[0]['forwarded'], [1001, 1002])
+
     def test_R08_R09_flood_resume_and_mark_disabled(self):
         self.cfg['send_enabled'] = True
         self.collector_cfg['mark_read_enabled'] = False
@@ -488,7 +505,10 @@ class Tests(unittest.TestCase):
         self.assertIsNone(re.search(banned, code))
         self.assertEqual(code.count('.forward_messages('), 1)
         self.assertEqual(code.count('.get_messages('), 1)  # R-13: 받는 채널의 반응 읽기만
-        self.assertEqual(code.count('/sendMessage'), 1)
+        # 봇 메서드는 둘만: 이유 줄 보내기, 보관 채널에서 다이제스트로 전달하기(12/16)
+        self.assertEqual(code.count("'sendMessage'"), 1)
+        self.assertEqual(code.count("'forwardMessages'"), 1)
+        self.assertEqual(code.count('/{method}'), 1)
         self.assertEqual(code.count('subprocess.run('), 2)
         self.assertEqual(code.count('urllib.request.urlopen('), 1)
         self.assertIn("'--tools', ''", code)
@@ -499,6 +519,88 @@ def reacted(mid, *votes, mine=True):
     results = [SimpleNamespace(reaction=SimpleNamespace(emoticon=v), count=1,
                                chosen_order=0 if mine else None) for v in votes]
     return SimpleNamespace(id=mid, reactions=SimpleNamespace(results=results))
+
+
+class Review:
+    """R-14: 주간 판단 기준 갱신(Opus)."""
+    def feedback(self, n):
+        rows = [row(i) for i in range(1, n + 1)]
+        self.add(*rows)
+        fb = self.out / 'feedback.jsonl'
+        fb.parent.mkdir(parents=True, exist_ok=True)
+        with fb.open('a', encoding='utf-8') as stream:
+            for i in range(1, n + 1):
+                stream.write(lib.dumps(dict(id=f'1:{i}', source=f'1/{RUN}.jsonl', line=i, want=i % 3 == 0,
+                                            seen_at=NOW.strftime('%Y-%m-%d_%H%M'), run='r')) + '\n')
+
+    def opus(self, value):
+        calls = []
+        self.llm.side_effect = lambda cfg, prompt, payload, image=None, model='haiku', timeout=300: \
+            calls.append((model, json.loads(payload))) or envelope(value)
+        return calls
+
+    def test_R14_skips_with_little_feedback(self):
+        self.feedback(5)
+        calls = self.opus({})
+        result = lib.review_guideline(self.cfg, NOW, send=False)
+        self.assertEqual(result['skipped'], 'too_little_feedback')
+        self.assertEqual(calls, [])
+        self.assertFalse((self.out / 'guideline' / 'active.md').exists())
+
+    def test_R14_replaces_active_keeps_version_and_prompt_uses_it(self):
+        self.feedback(25)
+        doc = '판단 질문: 이 투자자가 받아 보고 싶어 할 글. keep과 importance 정의 유지, 사용자는 3만 받는다. ' * 4
+        calls = self.opus(dict(guideline=doc, changes=['반도체 공급망 글을 3으로']))
+        self.cfg['send_enabled'] = True
+        result = lib.review_guideline(self.cfg, NOW)
+        self.assertTrue(result['changed'])
+        self.assertEqual(calls[0][0], 'opus')
+        self.assertEqual(len(calls[0][1]['feedback']), 25)
+        active = (self.out / 'guideline' / 'active.md').read_text(encoding='utf-8')
+        self.assertEqual(active.strip(), doc.strip())
+        self.assertEqual(len(list((self.out / 'guideline').glob('2*.md'))), 1)
+        self.assertTrue(lib.build_prompt(self.cfg).startswith(doc.strip()))
+        self.assertEqual([e[0] for e in self.events], ['봇'])
+        self.assertTrue(self.events[0][3])  # 조용히
+
+    def test_R14_bad_answer_keeps_current(self):
+        self.feedback(25)
+        self.opus(dict(guideline='짧음', changes=['x']))
+        result = lib.review_guideline(self.cfg, NOW, send=False)
+        self.assertFalse(result['changed'])
+        self.assertIn('문서 형식', result['error'])
+        self.assertFalse((self.out / 'guideline' / 'active.md').exists())
+
+
+class Explore(unittest.TestCase):
+    """R-07b: 보낼 글의 약 30%는 기준 밖 글에서 무작위로."""
+    def rows(self):
+        out = []
+        for i in range(1, 21):
+            r = row(i)
+            r.update(id=f'1:{i}', source=f'1/{RUN}.jsonl', line=i,
+                     result=dict(keep=i != 20, importance=3 if i <= 7 else 2, category='종목',
+                                 reason=f'이유 {i}', channels=[1]))
+            out.append(r)
+        return out
+
+    def test_ratio_tag_and_deterministic(self):
+        cfg = dict(lib.load_config(), importance_2_limit=0, explore_ratio=0.3, window_minutes=0)
+        plan = lib.make_digest(self.rows(), RUN, cfg)
+        regular = [x for x in plan['items'] if not x.get('explore')]
+        explore = [x for x in plan['items'] if x.get('explore')]
+        self.assertEqual(len(regular), 7)
+        self.assertEqual(len(explore), 3)  # 7 × 0.3/0.7 ≈ 3
+        self.assertTrue(all(x['reason'].startswith('[탐색·') and x['importance'] == 2 for x in explore))
+        self.assertNotIn('1:20', [x['id'] for x in explore])  # keep=false는 섞지 않는다
+        self.assertIn('탐색 3건 포함', plan['header'])
+        again = lib.make_digest(self.rows(), RUN, cfg)
+        self.assertEqual([x['id'] for x in again['items']], [x['id'] for x in plan['items']])
+
+    def test_no_regular_no_explore(self):
+        rows = [r for r in self.rows() if r['result']['importance'] == 2]
+        cfg = dict(lib.load_config(), importance_2_limit=0, explore_ratio=0.3, window_minutes=0)
+        self.assertEqual(lib.make_digest(rows, RUN, cfg)['items'], [])
 
 
 class LoadsAnswer(unittest.TestCase):
@@ -655,8 +757,8 @@ class V04:
             self.assertEqual(asyncio.run(lib.read_feedback(self.cfg, self.client, target, 'r')), 1)
         self.assertEqual(lines(self.out / 'feedback.jsonl')[-1], lines(self.out / 'feedback.jsonl')[-1] | dict(id='1:2', want=True))
 
-for _name, _test in list(vars(V04).items()):
-    if _name.startswith('test_'):
+for _name, _test in list(vars(V04).items()) + list(vars(Review).items()):
+    if _name.startswith('test_') or _name in ('feedback', 'opus'):
         setattr(Tests, _name, _test)
 
 

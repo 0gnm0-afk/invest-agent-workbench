@@ -15,7 +15,7 @@
   "story_grouping": true,
   "story_batch": 200,
   "feedback_days": 14,
-  "window_minutes": 60,
+  "window_minutes": 120,
   "filters": {
     "duplicate_hash": true,
     "duplicate_forward": true,
@@ -42,5 +42,6 @@
   },
   "send_enabled": true,
   "recipient_channel_id": 1000000001,
+  "staging_channel_id": 1000000002,
   "bot_secret": "TELEGRAM_LIBRARIAN_BOT_TOKEN"
 }

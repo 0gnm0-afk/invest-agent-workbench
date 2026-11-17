@@ -8,3 +8,6 @@ set LOG=%~dp0..\data\librarian\_runs\scheduler.log
 >>"%LOG%" echo [%date% %time%] collector exit %errorlevel%
 "%PY%" -X utf8 -B "%~dp0librarian.py" >>"%LOG%" 2>&1
 >>"%LOG%" echo [%date% %time%] librarian exit %errorlevel%
+if errorlevel 1 goto :eof
+"%PY%" -X utf8 -B "%~dp0..\02.telegram-raw\collector.py" --mark-read >>"%LOG%" 2>&1
+>>"%LOG%" echo [%date% %time%] mark-read exit %errorlevel%

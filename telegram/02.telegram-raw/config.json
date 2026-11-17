@@ -9,6 +9,6 @@
   "flood_wait_max_seconds": 60,
   "pause_between_channels_seconds": 1.0,
   "mcp_server_port": 8769,
-  "exclude_channel_ids": [1000000001],
-  "mark_read_enabled": false
+  "exclude_channel_ids": [1000000001, 1000000002],
+  "mark_read_enabled": true
 }

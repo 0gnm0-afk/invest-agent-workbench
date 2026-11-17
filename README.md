@@ -6,7 +6,7 @@
 - **제가 정한 것:** 무엇을 저장하고 누가 쓴 기록으로 남길지, AI와 사람의 권한 경계(조회 전용, 매매 판단은 사람), 모듈 경계와 계약, 각 단계의 승인과 검수입니다.
 - **만든 방식:** Claude Code가 설계·작업 지시·검수·통합을, Codex가 승인된 모듈 구현을 맡았습니다. 커밋 이력에서 구현 커밋과 병합·통합 커밋이 나뉘어 있습니다.
 - **지금 상태:** 2026-11-21 실제 종목 하나로 전체 흐름을 검수했고, 발견 13건의 원인이 대부분 DB 구조에 있어 **데이터 모델부터 다시 설계하기로** 했습니다. 이 공개본은 그 직전(11-18) 스냅숏입니다.
-- **12월 추가:** 개편의 첫 모듈로 텔레그램 채널 수집기와 LLM 사서를 워크벤치 밖에서 먼저 만들었습니다([`telegram/`](telegram/)). 구독 채널 글을 원본 그대로 모으고, Haiku가 하루 3번 받아 볼 글만 골라 원문을 비공개 채널로 전달하며, 제가 남긴 반응이 다음 판단의 예시가 됩니다.
+- **12월 추가 — 스스로 고치는 하네스:** 개편의 첫 모듈로 텔레그램 수집기와 LLM 사서를 만들었습니다([`telegram/`](telegram/)). 작은 모델(Haiku)이 하루 3번 글을 고르고, 제 반응(❤)이 보상 신호로 쌓이면, 큰 모델(Opus)이 매주 그 신호를 읽고 **작은 모델이 따르는 판단 기준(정책 프롬프트)을 다시 씁니다.** 사람이 규칙을 손으로 고치지 않아도 하네스가 피드백으로 스스로 개선되는 **재귀적 하네스 개선(recursive harness improvement)** 구조입니다. [아래 설명](#스스로-고치는-하네스-recursive-harness-improvement)
 - **근거:** [설계와 계약](docs/design/) · [격리 시험 실행기](tests/run_isolated.py) · [모듈별 시험 목록](tests/suites/) · [개편 기록(노션)](https://jelly-snapper-928.notion.site/42050951fc8481b7a29aeb0fb03908b3) · [개발 방식 학습 기록(노션)](https://jelly-snapper-928.notion.site/41b50951fc8481d684d0e623c67941d5)
 
 ## 지금 작동하는 것과 계획
@@ -18,7 +18,7 @@
 | 분석·논의·계획 기록 | 논의와 계획 초안을 버전으로 남김. 가설 검증일·반증 조건·검증 전 비중 칸 | 구현. 11-21 검수에서 시험 기록이 실제 기록과 섞이는 문제 발견 |
 | 재무 | SEC/DART 공식 자료를 교체 가능한 출처 어댑터로 읽음 | 구현 |
 | 계좌 관측 | 저장된 조회 결과만 읽음. 앱의 자동 계좌 조회는 없앰 | 구현 |
-| 텔레그램 수집·사서 (`telegram/`) | 구독 채널 약 80개의 글·사진을 원본 그대로 모으고(LLM 없음), 코드가 중복·빈 글만 거른 뒤 Haiku가 받아 볼 글을 골라 같은 소식을 묶고 원문을 비공개 채널로 전달. 제가 ❤를 누르면 다음 회차의 판단 예시가 됨 | 12-13 실제 회차로 발송·반응 읽기 확인, 하루 3번 예약 운영 시작. 구독 요금제 한도 때문에 지금은 회차 직전 1시간 글만 읽음 |
+| 텔레그램 수집·사서 (`telegram/`) | 구독 채널 약 90개의 글·사진을 원본 그대로 모으고(LLM 없음), 코드가 중복·빈 글만 거른 뒤 Haiku가 받아 볼 글을 골라 같은 소식을 묶고 원문을 비공개 채널로 전달. ❤ 반응은 다음 회차 예시가 되고, 매주 Opus가 판단 기준을 다시 씀. 보낼 글의 30%는 기준 밖 글을 섞는 탐색 몫 | 12-13부터 하루 3번 예약 운영. 12-16 첫 Opus 갱신(피드백 143건 → 판단 기준 v4). 구독 요금제 한도 때문에 지금은 회차 직전 2시간 글만 읽음 |
 
 | 계획 | 내용 |
 |---|---|
@@ -26,6 +26,28 @@
 | EPS 추정치 수집 | 추정치를 기준일별로 쌓는 수집을 가장 먼저 만듦 |
 | 의미 기반 검색 | 지금 검색은 SQLite 키워드(`LIKE`) 검색과 종목·주제 연결뿐이며 벡터 검색은 없음. 개인 기록 100개로 먼저 시험한 결과([temporal-vault-rag](https://github.com/0gnm0-afk/temporal-vault-rag))를 바탕으로 재설계 때 붙임 |
 | 운영 전환 | 아침 일봉 수집·기술 신호·Telegram 알림 예약. 코드는 있으나 멈춰 둔 상태 |
+
+## 스스로 고치는 하네스 (Recursive harness improvement)
+
+사서는 정해진 규칙으로 도는 프로그램이 아니라, 사람의 피드백으로 **자기 판단 기준을 계속 고쳐 쓰는 루프**입니다.
+
+```
+수집기(LLM 없음) → Haiku 사서: 판단 기준 + 최근 O·X 예시로 글 고르기 (하루 3번)
+      ↑                                   ↓
+Opus 주간 리뷰: 2주치 반응을 읽고       비공개 채널로 원문 전달
+판단 기준 문서를 다시 씀(판마다 보관)  ←  제 반응: ❤ = 받길 잘함, 무반응 = 필요 없음
+```
+
+| 층 | 모델 | 주기 | 하는 일 |
+|---|---|---|---|
+| 실행(policy) | Haiku | 하루 3번 | 판단 기준 문서와 최근 O·X 예시 80건을 받아 글마다 받을지 판단, 같은 소식 묶기, 이유 한 줄 |
+| 보상 신호 | 사람 | 읽을 때마다 | 글마다 따로 온 메시지에 ❤. 반응한 회차의 무반응 글은 X로 기록 |
+| 개선(meta) | Opus | 주 1회 | 쌓인 O·X에서 "왜 받고 왜 안 받는지"를 찾아 Haiku의 판단 기준 문서를 다시 씀. 바꾼 점은 채널에 한 줄로 알림 |
+| 탐색 | 코드 | 매 회차 | 보낼 글의 약 30%는 기준에 안 맞아 빠졌을 글에서 무작위로 섞어, 이미 좋아한 것만 굳지 않게 함(explore/exploit) |
+
+- **첫 개선(12-16):** 피드백 143건(받음 65건)을 Opus가 읽고 판단 기준을 v4로 다시 썼습니다. 관심 축 7개(AI 산업 구조·에이전트 확산·반도체 수급 등)와 받지 않는 유형 8개(시세 나열·정치 헤드라인·자동 코멘트 속보·재탕 등)가 사람 손 없이 문서에 들어갔습니다.
+- **왜 이렇게 바꿨나:** 처음엔 규칙 목록을 직접 썼는데, 첫 표본에 맞춘 규칙이 새 표본에서는 7건 중 1건만 맞혔습니다. 규칙을 사람이 계속 고치는 대신, 사람은 반응만 남기고 규칙은 모델이 고치게 했습니다.
+- **안전장치:** Opus가 고치는 것은 자연어 판단 기준 하나뿐이고 코드·설정·권한은 건드리지 못합니다. 모든 모델 호출은 도구·MCP·프로젝트 설정을 끈 빈 임시 폴더에서 돌고, 글은 데이터로만 넘깁니다. 새 기준은 형식 검사를 통과해야 반영되고 판마다 보관돼 한 번에 되돌릴 수 있습니다. 지금은 사람 승인 없이 반영하고 이력을 나중에 검토합니다.
 
 ## 어떻게 만들었나
 
@@ -39,6 +61,7 @@
 | 11-17 저녁 | M00~M12 구현·병합 | 18:26 `ea1db2f`(M00)부터 22:51 `77d9a63`까지. M01에서 종료한 스크리닝·사이클 코드 약 1.4만 줄 삭제 |
 | 11-21 | 실제 종목으로 전체 흐름 검수 | 발견 13건(차단 1·주요 8·경미 4). 원인 대부분이 데이터 저장 구조 |
 | 12-02 ~ 12-13 | 텔레그램 수집기·사서를 스펙 주도(SDD)로 구현: 스펙 → 작업 지시서 → Codex 구현 → Claude 검토·수정 → 실제 실행 → 스펙 개정 | 사서 선별 평가: 규칙 목록 방식은 첫 표본에 맞춘 뒤 새 표본에서 고른 7건 중 1건만 맞힘 → 제 O·X 예시로 판단하고 받아 보며 반응으로 고치는 방식으로 전환(스펙 v0.4) |
+| 12-14 ~ 12-16 | 하루 3번 예약 운영, 봇 전달로 안 읽음·알림 문제 해결, 주간 Opus 판단 기준 갱신(R-14)과 탐색 몫 30%(R-07b) 추가 | 스펙 v0.5. 첫 Opus 갱신으로 판단 기준 v4 |
 
 모듈마다 **설명서 → 작업 지시서 → 구현 → 검수** 순서로 진행했습니다. 작업 지시서에는 수정 범위·금지 대상·입출력 계약·완료 기준을 적고, 서로 다른 파일을 맡는 모듈은 별도 브랜치에서 병렬로 구현한 뒤 통합했습니다. 이번 개편에서 배운 것은 격리 시험이 모두 통과해도, 깨끗한 합성 자료로 만든 시험은 몇 달 쌓인 실제 자료의 중복과 예외를 잡지 못한다는 점입니다.
 
@@ -89,6 +112,6 @@ python -X utf8 -m unittest (Get-Content suites\M05.txt | Where-Object { $_ -and 
 
 A personal RAG (retrieval-augmented generation) system for my investment study, built step by step. Sources, my notes and hypotheses are stored in a local SQLite database, and a Claude Code session reads them back through a local MCP server so the discussion continues across sessions. I make all stock and trading decisions; the app has no order function and broker access is read-only.
 
-Retrieval today is keyword (`LIKE`) search plus stock/topic links; there is no vector search yet. In December, as the first module of the rework, I added a Telegram pipeline (`telegram/`): a read-only collector stores subscribed channel posts as raw data, and an LLM librarian (Haiku via the Claude Code CLI with all tools disabled) picks the posts worth reading three times a day, groups repeated stories and forwards the originals to a private channel; my reactions become the examples for the next run. Semantic retrieval is planned for the next rework, after a small pilot on 100 personal notes ([temporal-vault-rag](https://github.com/0gnm0-afk/temporal-vault-rag)).
+Retrieval today is keyword (`LIKE`) search plus stock/topic links; there is no vector search yet. In December, as the first module of the rework, I added a Telegram pipeline (`telegram/`) built as a **recursive harness-improvement loop**: Haiku selects posts three times a day under a natural-language policy, my reactions are logged as reward signals, and once a week Opus reads that feedback and rewrites the policy Haiku follows (versioned, format-checked, rollback-able; about 30% of each digest is exploration outside the policy). In detail: a read-only collector stores subscribed channel posts as raw data, and an LLM librarian (Haiku via the Claude Code CLI with all tools disabled) picks the posts worth reading three times a day, groups repeated stories and forwards the originals to a private channel; my reactions become the examples for the next run. Semantic retrieval is planned for the next rework, after a small pilot on 100 personal notes ([temporal-vault-rag](https://github.com/0gnm0-afk/temporal-vault-rag)).
 
 How it was built: Claude Code handled design, work orders, review and integration; Codex implemented approved modules (M00–M12 were implemented and merged on the evening of 2026-11-17 after module specs were approved that afternoon). On 2026-11-21 a full walk-through with one real stock found 13 issues, mostly rooted in how data was stored, so the next step is a data-model-first redesign. In my private workspace all 12 module suites passed in the isolated runner; in this public snapshot the runner stops on a redacted interpreter path, and running the same tests with plain `unittest` passes 452 tests in eight suites, with the remaining failures coming from runner-only tests and four M08 tests.
